@@ -215,8 +215,13 @@
     .report-sale > .report-money { grid-area: money; }
     .report-sale > .report-delete { grid-area: actions; }
     .report-delete {
-      width: 100%; height: 40px; border: 1px solid #dba79e; border-radius: 9px;
-      background: #fff5f2; color: #a94332; font-size: 14px; font-weight: 800;
+      justify-self: end; width: auto; height: 34px; padding: 0 12px; border: 1px solid #efc4bc;
+      border-radius: 999px; background: #fff; color: #9d3428; display: inline-flex;
+      align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 800;
+    }
+    .report-delete::before {
+      content: "×"; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%;
+      background: #fde8e4; color: #9d3428; font-size: 15px; line-height: 1;
     }
     .report-empty { margin: 0; padding: 22px 8px; text-align: center; color: var(--muted); }
     .report-actions { display: grid; gap: 8px; }
@@ -229,10 +234,11 @@
     .report-next { font-weight: 800; color: var(--ink); }
     #receipt, #report-print { display: none; }
     .receipt-sheet {
-      width: 72mm; max-width: 100%; margin: 0 auto; padding: 4mm 4.2mm 5mm; box-sizing: border-box;
-      color: #111; background: #fff; border: 1.5px solid #111; direction: rtl;
+      width: 72mm; max-width: 100%; margin: 0 auto; padding: 2.2mm; box-sizing: border-box;
+      color: #111; background: #fff; border: 3px solid #000; border-radius: 0; direction: rtl;
       font-family: "Tajawal", Arial, sans-serif; font-size: 12px; line-height: 1.4;
     }
+    .receipt-frame { border: 1px solid #000; padding: 3.2mm 3.4mm 4mm; }
     .receipt-header { text-align: center; }
     .receipt-mark {
       width: 32mm; height: 32mm; margin: 0 auto 4px; overflow: hidden;
@@ -263,7 +269,7 @@
     .receipt-item-detail { color: #111; font-size: 12px; font-weight: 800; }
     .receipt-item-price { justify-self: end; white-space: nowrap; font-weight: 800; }
     .receipt-num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; font-weight: 700; }
-    .receipt-sums { padding-top: 5px; }
+    .receipt-sums { margin-top: 6px; padding-top: 6px; border-top: 2px solid #111; }
     .receipt-total {
       margin-top: 5px; padding-top: 6px; border-top: 2px solid #111; font-size: 16px; font-weight: 800;
     }
@@ -357,7 +363,7 @@
       body:not(.printing-report) #receipt { display: block !important; }
       body.printing-report > *:not(#report-print) { display: none !important; }
       body.printing-report #report-print { display: block !important; }
-      .receipt-sheet { border-color: #000; }
+      .receipt-sheet, .receipt-frame { border-color: #000; }
     }
   </style>
 </head>
@@ -746,6 +752,7 @@
       `).join("");
       receipt.innerHTML = `
         <article class="receipt-sheet">
+          <div class="receipt-frame">
           <header class="receipt-header">
             <div class="receipt-mark"><img src="./images/azouz-logo.jpg" alt=""></div>
             <h1>فلافل عزوز</h1>
@@ -762,12 +769,12 @@
           <div class="receipt-sums">
             <div class="receipt-row"><span>المجموع الكلي</span><strong>${formatReceiptMoney(sale.subtotal)}</strong></div>
             ${sale.deliveryFee ? `<div class="receipt-row"><span>التوصيل</span><strong>${formatReceiptMoney(sale.deliveryFee)}</strong></div>` : ""}
-            <div class="receipt-row receipt-total"><span>الإجمالي</span><strong>${formatReceiptMoney(sale.total)}</strong></div>
           </div>
           <footer class="receipt-footer">
             <strong>شكراً لزيارتكم</strong>
             <span>نتمنى لكم وجبة هنيئة</span>
           </footer>
+          </div>
         </article>
       `;
     }
@@ -818,7 +825,7 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.2";
+    const APP_VERSION = "1.0.3";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
     let pendingUpdateUrl = "";
@@ -1357,7 +1364,6 @@
       lines.push("----------------");
       lines.push(`المجموع الكلي  ${formatReceiptNumber(sale.subtotal)} د.ع`);
       if (sale.deliveryFee) lines.push(`التوصيل  ${formatReceiptNumber(sale.deliveryFee)} د.ع`);
-      lines.push(`الإجمالي  ${formatReceiptNumber(sale.total)} د.ع`);
       lines.push("شكرا لزيارتكم");
       return lines.join("\n");
     }
