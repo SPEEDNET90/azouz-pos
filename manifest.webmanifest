@@ -1,0 +1,19 @@
+{
+  "name": "فلافل عزوز - الكاشير",
+  "short_name": "فلافل عزوز",
+  "description": "نظام كاشير مطعم فلافل وشاورما عزوز",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./azouz-pos.html",
+  "display": "standalone",
+  "background_color": "#f7f6ef",
+  "theme_color": "#12372b",
+  "icons": [
+    {
+      "src": "./images/azouz-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
