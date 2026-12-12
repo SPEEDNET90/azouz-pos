@@ -1,4 +1,4 @@
-const CACHE = "azouz-pos-v41";
+const CACHE = "azouz-pos-v43";
 const ASSETS = [
   "./",
   "./azouz-pos.html",

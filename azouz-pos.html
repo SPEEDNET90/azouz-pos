@@ -350,12 +350,53 @@
       .menu-settings-row input[data-setting-price] { grid-column: 2; }
       .delete-menu-item { grid-column: 3; grid-row: 1; }
     }
-    .report-sheet { width: 180mm; max-width: 100%; margin: 0 auto; color: #111; font-family: "Tajawal", Arial, sans-serif; }
-    .report-sheet h1 { margin: 0 0 4px; font-size: 22px; }
-    .report-sheet p { margin: 0 0 12px; }
-    .report-sheet table { width: 100%; border-collapse: collapse; margin: 0 0 14px; }
-    .report-sheet th, .report-sheet td { padding: 6px 4px; border-bottom: 1px solid #ccc; text-align: right; }
-    .report-sheet .report-num { direction: ltr; unicode-bidi: isolate; }
+    .report-sheet {
+      width: 72mm; max-width: 100%; margin: 0 auto; padding: 2.2mm; box-sizing: border-box;
+      color: #111; background: #fff; border: 3px solid #000; border-radius: 0; direction: rtl;
+      font-family: "Tajawal", Arial, sans-serif; font-size: 12px; line-height: 1.35;
+    }
+    .report-sheet-frame { border: 1px solid #000; padding: 3mm 3.2mm 3.6mm; }
+    .report-sheet-mark { width: 22mm; height: 22mm; border-radius: 4px; }
+    .report-sheet-head { text-align: center; }
+    .report-sheet-head h1 { margin: 0; font-size: 20px; line-height: 1.15; }
+    .report-sheet-kicker { margin: 2px 0 0; font-size: 15px; font-weight: 800; }
+    .report-sheet-when { margin: 3px 0 0; font-size: 11px; }
+    .report-sheet-band {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 2px; padding: 6px 0;
+      border-top: 1px solid #111; border-bottom: 1px dashed #111; text-align: center;
+    }
+    .report-sheet-band span { display: block; color: #333; font-size: 10px; }
+    .report-sheet-band strong { display: block; margin-top: 2px; font-size: 14px; }
+    .report-sheet-money {
+      display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 4px;
+      direction: rtl; white-space: nowrap; font-weight: 800;
+    }
+    .report-sheet-band strong.report-sheet-money { display: inline-flex; font-size: 14px; }
+    .report-sheet h2 {
+      margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid #111;
+      font-size: 12px; text-align: center;
+    }
+    .report-sheet-columns, .report-sheet-row {
+      display: grid; grid-template-columns: minmax(0, 1.3fr) 34px minmax(72px, .9fr);
+      gap: 4px; align-items: baseline;
+    }
+    .report-sheet-columns {
+      padding: 4px 0 2px; color: #111; font-size: 10px; font-weight: 800;
+    }
+    .report-sheet-row { padding: 4px 0 3px; border-bottom: 1px dotted #888; font-size: 11px; }
+    .report-sheet-row strong { font-weight: 800; overflow-wrap: anywhere; }
+    .report-sheet-columns span:nth-child(2), .report-sheet-row span:nth-child(2) { text-align: center; }
+    .report-sheet-row > :nth-child(3), .report-sheet-columns span:nth-child(3) { justify-self: end; font-weight: 800; }
+    .report-sheet-invoice {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px;
+      align-items: baseline; padding: 4px 0 3px; border-bottom: 1px dotted #888;
+    }
+    .report-sheet-invoice .report-sheet-money { grid-column: 2; grid-row: 1; }
+    .report-sheet-time { grid-column: 1 / -1; margin: 0; color: #333; font-size: 10px; }
+    .report-sheet-empty { margin: 4px 0; text-align: center; font-size: 11px; }
+    .report-sheet-foot {
+      margin-top: 8px; padding-top: 6px; border-top: 1px dashed #111; text-align: center; font-weight: 800;
+    }
     @media print {
       @page { margin: 4mm; }
       html, body { width: auto !important; height: auto !important; min-width: 0 !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
@@ -363,7 +404,7 @@
       body:not(.printing-report) #receipt { display: block !important; }
       body.printing-report > *:not(#report-print) { display: none !important; }
       body.printing-report #report-print { display: block !important; }
-      .receipt-sheet, .receipt-frame { border-color: #000; }
+      .receipt-sheet, .receipt-frame, .report-sheet, .report-sheet-frame { border-color: #000; }
     }
   </style>
 </head>
@@ -825,7 +866,7 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.3";
+    const APP_VERSION = "1.0.5";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
     let pendingUpdateUrl = "";
@@ -1211,8 +1252,13 @@
         `).join("")
         : `<p class="report-empty">لا توجد مبيعات في هذه الفترة</p>`;
     }
-    function reportSheetHtml(sales, title) {
-      const grand = sales.reduce((sum, sale) => sum + saleFoodTotal(sale), 0);
+    function reportCell(value) {
+      return String(value ?? "").replace(/\t/g, " ").trim();
+    }
+    function reportMoneyText(value) {
+      return `${formatReceiptNumber(value)} د.ع`;
+    }
+    function reportRankedItems(sales) {
       const itemTotals = new Map();
       sales.forEach(sale => {
         (sale.items || []).forEach(item => {
@@ -1224,38 +1270,119 @@
           itemTotals.set(name, current);
         });
       });
-      const rankedItems = [...itemTotals.values()].sort((a, b) => b.total - a.total);
-      const itemRows = rankedItems.map(item => `<tr><td>${escapeHtml(item.name)}</td><td class="report-num">${formatReceiptNumber(item.quantity)}</td><td>${reportMoney(item.total)}</td></tr>`).join("")
-        || `<tr><td colspan="3">لا توجد أصناف</td></tr>`;
-      const saleRows = sales.map(sale => `<tr><td class="report-num">${escapeHtml(sale.orderNumber || "")}</td><td>${escapeHtml(sale.order || "")}</td><td class="report-num">${escapeHtml(formatReceiptDate(sale.date))} ${escapeHtml(formatReceiptTime(sale.date))}</td><td>${reportMoney(saleFoodTotal(sale))}</td></tr>`).join("")
-        || `<tr><td colspan="4">لا توجد فواتير</td></tr>`;
+      return [...itemTotals.values()].sort((a, b) => b.total - a.total || b.quantity - a.quantity);
+    }
+    function reportOrderGroups(sales) {
+      const orderTypes = ["داخل المطعم", "توصيل"];
+      sales.forEach(sale => {
+        if (sale.order && !orderTypes.includes(sale.order)) orderTypes.push(sale.order);
+      });
+      return orderTypes.map(type => {
+        const rows = sales.filter(sale => sale.order === type);
+        return {
+          type,
+          count: rows.length,
+          total: rows.reduce((sum, sale) => sum + saleFoodTotal(sale), 0)
+        };
+      });
+    }
+    function reportSheetHtml(sales, title) {
+      const grand = sales.reduce((sum, sale) => sum + saleFoodTotal(sale), 0);
+      const groups = reportOrderGroups(sales);
+      const rankedItems = reportRankedItems(sales);
+      const orderRows = groups.map(group => `
+        <div class="report-sheet-row">
+          <strong>${escapeHtml(group.type)}</strong>
+          <span class="report-num">${formatReceiptNumber(group.count)}</span>
+          <span class="report-sheet-money">${reportMoney(group.total)}</span>
+        </div>`).join("");
+      const itemRows = rankedItems.length
+        ? rankedItems.map(item => `
+          <div class="report-sheet-row">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span class="report-num">${formatReceiptNumber(item.quantity)}</span>
+            <span class="report-sheet-money">${reportMoney(item.total)}</span>
+          </div>`).join("")
+        : `<p class="report-sheet-empty">لا توجد أصناف</p>`;
+      const saleRows = sales.length
+        ? sales.map(sale => `
+          <div class="report-sheet-invoice">
+            <strong class="report-num">${escapeHtml(sale.orderNumber || "")}</strong>
+            <span class="report-sheet-money">${reportMoney(saleFoodTotal(sale))}</span>
+            <p class="report-sheet-time">${escapeHtml(sale.order || "")} · <span class="report-num">${escapeHtml(formatReceiptDate(sale.date))} ${escapeHtml(formatReceiptTime(sale.date))}</span></p>
+          </div>`).join("")
+        : `<p class="report-sheet-empty">لا توجد فواتير</p>`;
       return `
         <article class="report-sheet">
-          <h1>${escapeHtml(title)} — فلافل عزوز</h1>
-          <p><span class="report-num">${escapeHtml(formatReceiptDate(new Date()))} ${escapeHtml(formatReceiptTime(new Date()))}</span></p>
-          <p>عدد الفواتير: <span class="report-num">${formatReceiptNumber(sales.length)}</span> · الإجمالي: ${reportMoney(grand)}</p>
-          <table>
-            <thead><tr><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr></thead>
-            <tbody>${itemRows}</tbody>
-          </table>
-          <table>
-            <thead><tr><th>الفاتورة</th><th>النوع</th><th>الوقت</th><th>المبلغ</th></tr></thead>
-            <tbody>${saleRows}</tbody>
-          </table>
+          <div class="report-sheet-frame">
+            <header class="report-sheet-head">
+              <div class="receipt-mark report-sheet-mark"><img src="./images/azouz-logo.jpg" alt=""></div>
+              <h1>فلافل عزوز</h1>
+              <p class="report-sheet-kicker">${escapeHtml(title)}</p>
+              <p class="report-sheet-when"><span class="report-num">${escapeHtml(formatReceiptDate(new Date()))} ${escapeHtml(formatReceiptTime(new Date()))}</span></p>
+            </header>
+            <div class="report-sheet-band">
+              <div><span>عدد الفواتير</span><strong class="report-num">${formatReceiptNumber(sales.length)}</strong></div>
+              <div><span>إجمالي المبيعات</span><strong class="report-sheet-money">${reportMoney(grand)}</strong></div>
+            </div>
+            <h2>حسب نوع الطلب</h2>
+            <div class="report-sheet-columns"><span>النوع</span><span>عدد</span><span>المبلغ</span></div>
+            ${orderRows}
+            <h2>الأصناف</h2>
+            <div class="report-sheet-columns"><span>الصنف</span><span>عدد</span><span>المبلغ</span></div>
+            ${itemRows}
+            <h2>الفواتير</h2>
+            ${saleRows}
+            <footer class="report-sheet-foot">شكراً لزيارتكم</footer>
+          </div>
         </article>
       `;
     }
-    function printReportSheet(html) {
-      document.querySelector("#report-print").innerHTML = html;
+    function reportPlainText(sales, title) {
+      const grand = sales.reduce((sum, sale) => sum + saleFoodTotal(sale), 0);
+      const lines = [
+        "فلافل عزوز",
+        `*${reportCell(title)}`,
+        `${formatReceiptDate(new Date())}  ${formatReceiptTime(new Date())}`,
+        "================",
+        `عدد الفواتير\t${formatReceiptNumber(sales.length)}`,
+        `إجمالي المبيعات\t${reportMoneyText(grand)}`,
+        "----------------",
+        "حسب نوع الطلب",
+        "النوع\tعدد\tالمبلغ"
+      ];
+      reportOrderGroups(sales).forEach(group => {
+        lines.push(`${reportCell(group.type)}\t${formatReceiptNumber(group.count)}\t${reportMoneyText(group.total)}`);
+      });
+      lines.push("----------------", "الأصناف", "الصنف\tعدد\tالمبلغ");
+      const rankedItems = reportRankedItems(sales);
+      if (!rankedItems.length) lines.push("لا توجد أصناف");
+      rankedItems.forEach(item => {
+        lines.push(`${reportCell(item.name)}\t${formatReceiptNumber(item.quantity)}\t${reportMoneyText(item.total)}`);
+      });
+      lines.push("----------------", "الفواتير", "الفاتورة\tالنوع\tالمبلغ");
+      if (!sales.length) lines.push("لا توجد فواتير");
+      sales.forEach(sale => {
+        lines.push(`${reportCell(sale.orderNumber)}\t${reportCell(sale.order)}\t${reportMoneyText(saleFoodTotal(sale))}`);
+        lines.push(`${formatReceiptDate(sale.date)}  ${formatReceiptTime(sale.date)}`);
+      });
+      lines.push("----------------", "شكرا لزيارتكم");
+      return lines.join("\n");
+    }
+    function printReportSheet(sales, title) {
+      document.querySelector("#report-print").innerHTML = reportSheetHtml(sales, title);
+      if (nativePrinter()) {
+        printReceiptText(reportPlainText(sales, title));
+        return;
+      }
       document.body.classList.add("printing-report");
       window.print();
     }
     function printCurrentReport() {
-      printReportSheet(reportSheetHtml(salesInRange(reportRange), reportRanges[reportRange]));
+      printReportSheet(salesInRange(reportRange), reportRanges[reportRange]);
     }
     function printDailyReport() {
       const sales = salesInRange("today");
-      const sheet = reportSheetHtml(sales, "التقرير اليومي");
       if (!window.confirm("طباعة التقرير اليومي ستصفّر المبيعات ويبدأ رقم الفاتورة من 1. هل تريد المتابعة؟")) return;
       resetSalesDay();
       reportRange = "today";
@@ -1264,7 +1391,7 @@
       });
       renderReports();
       showToast("تم تصفير المبيعات ويبدأ الترقيم من 1");
-      printReportSheet(sheet);
+      printReportSheet(sales, "التقرير اليومي");
     }
     document.querySelector("#open-reports").addEventListener("click", () => openPin("reports"));
     document.querySelector("[data-close-reports]").addEventListener("click", () => {
@@ -1351,20 +1478,25 @@
     }
     function receiptPlainText(sale) {
       const lines = [
+        "@logo",
         "فلافل عزوز",
-        `فاتورة رقم ${sale.orderNumber}`,
-        `${formatReceiptDate(sale.date)}  ${formatReceiptTime(sale.date)}`,
-        sale.order,
-        "----------------"
+        "كاشير المطعم",
+        "@solid",
+        `فاتورة رقم ${reportCell(sale.orderNumber)}`,
+        "@dash",
+        `التاريخ\t${formatReceiptDate(sale.date)}`,
+        `الوقت\t${formatReceiptTime(sale.date)}`,
+        `نوع الطلب\t${reportCell(sale.order)}`,
+        "@solid",
+        "الصنف\tعدد\tالمبلغ"
       ];
       sale.items.forEach(item => {
-        lines.push(item.name);
-        lines.push(`${formatReceiptNumber(item.quantity)}    ${formatReceiptNumber(item.price * item.quantity)} د.ع`);
+        lines.push(`${reportCell(item.name)}\t${formatReceiptNumber(item.quantity)}\t${formatReceiptNumber(item.price * item.quantity)} د.ع`);
       });
-      lines.push("----------------");
-      lines.push(`المجموع الكلي  ${formatReceiptNumber(sale.subtotal)} د.ع`);
-      if (sale.deliveryFee) lines.push(`التوصيل  ${formatReceiptNumber(sale.deliveryFee)} د.ع`);
-      lines.push("شكرا لزيارتكم");
+      lines.push("@thick");
+      lines.push(`المجموع الكلي\t${formatReceiptNumber(sale.subtotal)} د.ع`);
+      if (sale.deliveryFee) lines.push(`التوصيل\t${formatReceiptNumber(sale.deliveryFee)} د.ع`);
+      lines.push("@dash", "شكراً لزيارتكم", "نتمنى لكم وجبة هنيئة");
       return lines.join("\n");
     }
     function printReceiptText(text) {
