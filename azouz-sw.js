@@ -1,4 +1,4 @@
-const CACHE = "azouz-pos-v44";
+const CACHE = "azouz-pos-v45";
 const ASSETS = [
   "./",
   "./azouz-pos.html",
@@ -36,6 +36,8 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  const requestUrl = new URL(event.request.url);
+  if (requestUrl.origin !== self.location.origin) return;
   if (event.request.mode === "navigate") {
     event.respondWith(fetch(event.request).then(response => {
       if (response.ok) {
