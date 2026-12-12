@@ -469,7 +469,7 @@
           <div class="app-update-row">
             <div>
               <strong>إصدار التطبيق</strong>
-              <span class="app-update-version" id="app-version-label">1.0.1</span>
+              <span class="app-update-version" id="app-version-label">1.0.2</span>
             </div>
             <button class="check-update" id="check-update" type="button">تحقق من التحديث</button>
           </div>
@@ -818,10 +818,77 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.1";
+    const APP_VERSION = "1.0.2";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
-    const UPDATE_REPO_URL = "https://github.com/SPEEDNET90/azouz-pos";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
+    let pendingUpdateUrl = "";
+
+    function installAppUpdate(apkUrl) {
+      const status = document.querySelector("#update-status");
+      const updater = window.AzouzUpdate;
+      if (!updater || typeof updater.install !== "function") {
+        status.className = "update-status warn";
+        status.textContent = "التثبيت التلقائي يعمل داخل تطبيق الأندرويد.";
+        return;
+      }
+      if (!/^https:\/\/github\.com\/SPEEDNET90\/azouz-pos\/releases\/download\/.+\.apk$/.test(apkUrl || "")) {
+        status.className = "update-status bad";
+        status.textContent = "رابط التحديث غير صالح.";
+        return;
+      }
+      status.className = "update-status";
+      status.textContent = "جارٍ تنزيل التحديث…";
+      const result = JSON.parse(updater.install(apkUrl) || "{}");
+      if (result.ok) {
+        status.className = "update-status ok";
+        status.textContent = "تم تنزيل التحديث. أكّد التثبيت على الشاشة.";
+        pendingUpdateUrl = "";
+        return;
+      }
+      if (result.error === "need_permission") {
+        pendingUpdateUrl = apkUrl;
+        status.className = "update-status warn";
+        status.textContent = "اسمح للتطبيق بتثبيت التحديثات، ثم ارجع إليه.";
+        return;
+      }
+      status.className = "update-status bad";
+      status.textContent = "تعذر تنزيل التحديث.";
+    }
+
+    async function checkForAppUpdate(autoInstall) {
+      const button = document.querySelector("#check-update");
+      const status = document.querySelector("#update-status");
+      if (button) button.disabled = true;
+      if (!autoInstall) {
+        status.className = "update-status";
+        status.textContent = "جارٍ التحقق…";
+      }
+      try {
+        const response = await fetch(`${UPDATE_VERSION_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) throw new Error("update check failed");
+        const data = await response.json();
+        const remote = parseAppVersion(data.version);
+        const local = parseAppVersion(APP_VERSION);
+        if (!remote || !local) throw new Error("invalid version");
+        if (compareAppVersions(remote, local) > 0) {
+          status.className = "update-status warn";
+          status.textContent = `يتوفر إصدار ${data.version}. جارٍ تجهيز التثبيت…`;
+          if (data.apk) installAppUpdate(data.apk);
+          return;
+        }
+        if (!autoInstall) {
+          status.className = "update-status ok";
+          status.textContent = `التطبيق محدّث. الإصدار ${APP_VERSION}.`;
+        }
+      } catch {
+        if (!autoInstall) {
+          status.className = "update-status bad";
+          status.textContent = "تعذر التحقق من التحديث. تأكد من الاتصال بالإنترنت.";
+        }
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
 
     function parseAppVersion(value) {
       const match = String(value || "").trim().match(/^(\d+)\.(\d+)\.(\d+)$/);
@@ -834,39 +901,15 @@
       }
       return 0;
     }
-    document.querySelector("#check-update").addEventListener("click", async () => {
-      const button = document.querySelector("#check-update");
-      const status = document.querySelector("#update-status");
-      button.disabled = true;
-      status.className = "update-status";
-      status.textContent = "جارٍ التحقق…";
-      try {
-        const response = await fetch(`${UPDATE_VERSION_URL}?t=${Date.now()}`, { cache: "no-store" });
-        if (!response.ok) throw new Error("update check failed");
-        const data = await response.json();
-        const remote = parseAppVersion(data.version);
-        const local = parseAppVersion(APP_VERSION);
-        if (!remote || !local) throw new Error("invalid version");
-        if (compareAppVersions(remote, local) > 0) {
-          status.className = "update-status warn";
-          status.textContent = `يتوفر إصدار أحدث: ${data.version}. الإصدار الحالي ${APP_VERSION}. `;
-          const link = document.createElement("a");
-          link.href = UPDATE_REPO_URL;
-          link.target = "_blank";
-          link.rel = "noopener";
-          link.textContent = "فتح المستودع";
-          status.append(link);
-        } else {
-          status.className = "update-status ok";
-          status.textContent = `التطبيق محدّث. الإصدار ${APP_VERSION}.`;
-        }
-      } catch {
-        status.className = "update-status bad";
-        status.textContent = "تعذر التحقق من التحديث. تأكد من الاتصال بالإنترنت.";
-      } finally {
-        button.disabled = false;
+    document.querySelector("#check-update").addEventListener("click", () => checkForAppUpdate(false));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && pendingUpdateUrl) {
+        const url = pendingUpdateUrl;
+        pendingUpdateUrl = "";
+        installAppUpdate(url);
       }
     });
+    if (window.AzouzUpdate) checkForAppUpdate(true);
     const settingsModal = document.querySelector("#settings-modal");
     const menuSettingsList = document.querySelector("#menu-settings-list");
 
