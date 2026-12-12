@@ -53,6 +53,16 @@
       width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: #fff;
       display: grid; place-items: center; color: var(--green);
     }
+    #open-printer.ready { border-color: var(--green); background: #edf4ef; }
+    .printer-list { display: grid; gap: 8px; }
+    .printer-item {
+      width: 100%; min-height: 58px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+      background: #fff; text-align: right; font-weight: 800;
+    }
+    .printer-item.active { border-color: var(--green); background: #edf4ef; }
+    .printer-item small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 700; direction: ltr; text-align: right; }
+    .printer-empty { margin: 0; color: var(--muted); text-align: center; font-weight: 700; }
+    .printer-refresh { width: 100%; height: 44px; margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-weight: 800; }
     .cashier { text-align: right; line-height: 1.2; }
     .cashier strong { display: block; font-size: 14px; }
     .cashier span { color: var(--muted); font-size: 12px; }
@@ -367,6 +377,7 @@
       </label>
       <div class="top-actions">
         <div class="cashier"><strong id="cashier-name">الكاشير</strong><span id="clock">--:--</span></div>
+        <button class="icon-button" id="open-printer" type="button" title="طابعة البلوتوث" aria-label="طابعة البلوتوث"><span aria-hidden="true">⎙</span></button>
         <button class="icon-button" id="open-reports" type="button" title="تقارير البيع" aria-label="تقارير البيع"><span aria-hidden="true">▤</span></button>
         <button class="icon-button" id="open-settings" type="button" title="إعدادات المنيو" aria-label="إعدادات المنيو"><span aria-hidden="true">⚙</span></button>
         <button class="icon-button" id="reset-cart" type="button" title="إلغاء الطلب" aria-label="إلغاء الطلب">↺</button>
@@ -400,6 +411,19 @@
       </aside>
     </section>
   </main>
+
+  <div class="modal-backdrop" id="printer-modal" role="dialog" aria-modal="true" aria-labelledby="printer-title">
+    <section class="modal">
+      <header class="modal-header">
+        <h3 id="printer-title">طابعة البلوتوث</h3>
+        <button class="modal-close" type="button" data-close-printer aria-label="إغلاق">×</button>
+      </header>
+      <div class="modal-body">
+        <div class="printer-list" id="printer-list"></div>
+        <button class="printer-refresh" id="refresh-printers" type="button">تحديث الأجهزة المقترنة</button>
+      </div>
+    </section>
+  </div>
 
   <div class="modal-backdrop" id="pin-modal" role="dialog" aria-modal="true" aria-labelledby="pin-title">
     <section class="modal pin-modal">
@@ -445,7 +469,7 @@
           <div class="app-update-row">
             <div>
               <strong>إصدار التطبيق</strong>
-              <span class="app-update-version" id="app-version-label">1.0.0</span>
+              <span class="app-update-version" id="app-version-label">1.0.1</span>
             </div>
             <button class="check-update" id="check-update" type="button">تحقق من التحديث</button>
           </div>
@@ -794,7 +818,7 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.0";
+    const APP_VERSION = "1.0.1";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
     const UPDATE_REPO_URL = "https://github.com/SPEEDNET90/azouz-pos";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
@@ -1222,6 +1246,139 @@
     });
     document.querySelector("#print-report").addEventListener("click", printCurrentReport);
     document.querySelector("#print-daily-report").addEventListener("click", printDailyReport);
+    const PRINTER_KEY = "azouz-pos-printer";
+    const printerModal = document.querySelector("#printer-modal");
+    const printerList = document.querySelector("#printer-list");
+    const printerButton = document.querySelector("#open-printer");
+    let pendingReceiptText = "";
+
+    function nativePrinter() {
+      return window.AzouzPrinter && typeof window.AzouzPrinter.listPairedPrinters === "function" ? window.AzouzPrinter : null;
+    }
+    function savedPrinter() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(PRINTER_KEY) || "null");
+        return parsed && parsed.address ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+    function rememberPrinter(device) {
+      localStorage.setItem(PRINTER_KEY, JSON.stringify({ name: device.name || "طابعة", address: device.address }));
+      printerButton.classList.add("ready");
+      printerButton.title = device.name || "طابعة البلوتوث";
+    }
+    function printerError(code) {
+      const messages = {
+        no_permission: "اسمح للتطبيق بالبلوتوث ثم حدّث القائمة",
+        no_mac: "اختر الطابعة أولاً",
+        no_adapter: "هذا الجهاز لا يدعم البلوتوث",
+        bt_off: "شغّل البلوتوث أولاً",
+        connect_failed: "تعذر الاتصال بالطابعة. تأكد أنها مشغلة وقريبة"
+      };
+      return messages[code] || "تعذر الطباعة";
+    }
+    function pairedPrinters() {
+      const bridge = nativePrinter();
+      if (!bridge) return [];
+      if (bridge.requestPermission) bridge.requestPermission();
+      try {
+        const parsed = JSON.parse(bridge.listPairedPrinters() || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    function ensurePrinter() {
+      const current = savedPrinter();
+      if (current) return current;
+      const devices = pairedPrinters();
+      if (devices.length === 1) {
+        rememberPrinter(devices[0]);
+        return devices[0];
+      }
+      return null;
+    }
+    function receiptPlainText(sale) {
+      const lines = [
+        "فلافل عزوز",
+        `فاتورة رقم ${sale.orderNumber}`,
+        `${formatReceiptDate(sale.date)}  ${formatReceiptTime(sale.date)}`,
+        sale.order,
+        "----------------"
+      ];
+      sale.items.forEach(item => {
+        lines.push(item.name);
+        lines.push(`${formatReceiptNumber(item.quantity)}    ${formatReceiptNumber(item.price * item.quantity)} د.ع`);
+      });
+      lines.push("----------------");
+      lines.push(`المجموع الكلي  ${formatReceiptNumber(sale.subtotal)} د.ع`);
+      if (sale.deliveryFee) lines.push(`التوصيل  ${formatReceiptNumber(sale.deliveryFee)} د.ع`);
+      lines.push(`الإجمالي  ${formatReceiptNumber(sale.total)} د.ع`);
+      lines.push("شكرا لزيارتكم");
+      return lines.join("\n");
+    }
+    function printReceiptText(text) {
+      const bridge = nativePrinter();
+      const chosen = ensurePrinter();
+      if (!bridge) {
+        window.print();
+        return;
+      }
+      if (!chosen) {
+        pendingReceiptText = text;
+        renderPrinterChoices();
+        printerModal.classList.add("open");
+        showToast("اختر الطابعة المقترنة");
+        return;
+      }
+      const result = JSON.parse(bridge.printText(chosen.address, text) || "{}");
+      if (result.ok) showToast(`تمت الطباعة على ${chosen.name || "الطابعة"}`);
+      else showToast(printerError(result.error));
+    }
+    function renderPrinterChoices() {
+      const chosen = savedPrinter();
+      if (!nativePrinter()) {
+        printerList.innerHTML = `<p class="printer-empty">قراءة الطابعة المقترنة تعمل داخل تطبيق الأندرويد. اربط الطابعة من إعدادات البلوتوث ثم افتح التطبيق.</p>`;
+        return;
+      }
+      const devices = pairedPrinters();
+      if (!devices.length) {
+        printerList.innerHTML = `<p class="printer-empty">لا توجد أجهزة مقترنة. اربط الطابعة من إعدادات البلوتوث في الجهاز، ثم اضغط تحديث.</p>`;
+        return;
+      }
+      printerList.innerHTML = devices.map(device => {
+        const active = chosen && chosen.address === device.address;
+        return `<button class="printer-item${active ? " active" : ""}" type="button" data-printer-address="${escapeHtml(device.address)}" data-printer-name="${escapeHtml(device.name || "طابعة")}"><span>${escapeHtml(device.name || "طابعة")}${active ? " · مختارة" : ""}</span><small>${escapeHtml(device.address)}</small></button>`;
+      }).join("");
+    }
+    function openPrinterModal() {
+      renderPrinterChoices();
+      printerModal.classList.add("open");
+    }
+    printerButton.addEventListener("click", openPrinterModal);
+    document.querySelector("[data-close-printer]").addEventListener("click", () => {
+      printerModal.classList.remove("open");
+      pendingReceiptText = "";
+    });
+    document.querySelector("#refresh-printers").addEventListener("click", renderPrinterChoices);
+    printerList.addEventListener("click", event => {
+      const button = event.target.closest("[data-printer-address]");
+      if (!button) return;
+      rememberPrinter({ name: button.dataset.printerName, address: button.dataset.printerAddress });
+      const text = pendingReceiptText;
+      pendingReceiptText = "";
+      printerModal.classList.remove("open");
+      if (text && nativePrinter()) {
+        const chosen = savedPrinter();
+        const result = JSON.parse(nativePrinter().printText(chosen.address, text) || "{}");
+        if (result.ok) showToast(`تمت الطباعة على ${chosen.name}`);
+        else showToast(printerError(result.error));
+        return;
+      }
+      showToast(`تم اختيار ${button.dataset.printerName}`);
+    });
+    if (savedPrinter()) printerButton.classList.add("ready");
     document.querySelector("#checkout").addEventListener("click", () => {
       if (!state.cart.length) return;
       const total = subtotal() + state.deliveryFee;
@@ -1242,7 +1399,8 @@
       state.cart = [];
       renderCart();
       showToast(`تم إتمام الطلب رقم ${orderNumber}`);
-      window.print();
+      if (nativePrinter()) printReceiptText(receiptPlainText(sale));
+      else window.print();
     });
     function updateClock() {
       document.querySelector("#clock").textContent = new Intl.DateTimeFormat("ar-IQ", { hour: "2-digit", minute: "2-digit" }).format(new Date());
