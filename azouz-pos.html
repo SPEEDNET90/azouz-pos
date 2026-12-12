@@ -866,7 +866,7 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.5";
+    const APP_VERSION = "1.0.6";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
     let pendingUpdateUrl = "";
@@ -1513,10 +1513,30 @@
         showToast("اختر الطابعة المقترنة");
         return;
       }
-      const result = JSON.parse(bridge.printText(chosen.address, text) || "{}");
-      if (result.ok) showToast(`تمت الطباعة على ${chosen.name || "الطابعة"}`);
+      beginNativePrint(bridge, chosen.address, chosen.name, text);
+    }
+    const printQueue = [];
+    function beginNativePrint(bridge, address, name, text) {
+      const result = JSON.parse(bridge.printText(address, text) || "{}");
+      if (result.started) {
+        printQueue.push(name || "الطابعة");
+        showToast("جارٍ الطباعة…");
+        return;
+      }
+      if (result.ok) showToast(`تمت الطباعة على ${name || "الطابعة"}`);
       else showToast(printerError(result.error));
     }
+    window.onAzouzPrintResult = function (payload) {
+      let result = {};
+      try {
+        result = JSON.parse(payload);
+      } catch (error) {
+        result = { ok: false, error: "print_failed" };
+      }
+      const name = printQueue.shift() || "الطابعة";
+      if (result.ok) showToast(`تمت الطباعة على ${name}`);
+      else showToast(printerError(result.error));
+    };
     function renderPrinterChoices() {
       const chosen = savedPrinter();
       if (!nativePrinter()) {
@@ -1552,9 +1572,7 @@
       printerModal.classList.remove("open");
       if (text && nativePrinter()) {
         const chosen = savedPrinter();
-        const result = JSON.parse(nativePrinter().printText(chosen.address, text) || "{}");
-        if (result.ok) showToast(`تمت الطباعة على ${chosen.name}`);
-        else showToast(printerError(result.error));
+        beginNativePrint(nativePrinter(), chosen.address, chosen.name, text);
         return;
       }
       showToast(`تم اختيار ${button.dataset.printerName}`);
