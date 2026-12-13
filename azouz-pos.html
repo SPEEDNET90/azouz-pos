@@ -795,7 +795,6 @@
         <article class="receipt-sheet">
           <div class="receipt-frame">
           <header class="receipt-header">
-            <div class="receipt-mark"><img src="./images/azouz-logo.jpg" alt=""></div>
             <h1>فلافل عزوز</h1>
             <p class="receipt-tagline">كاشير المطعم</p>
             <p class="receipt-number"><span>فاتورة رقم</span><strong class="receipt-num">${escapeHtml(sale.orderNumber)}</strong></p>
@@ -866,7 +865,7 @@
       renderCart();
       showToast("تم إلغاء الطلب");
     });
-    const APP_VERSION = "1.0.7";
+    const APP_VERSION = "1.0.8";
     const UPDATE_VERSION_URL = "https://raw.githubusercontent.com/SPEEDNET90/azouz-pos/main/version.json";
     document.querySelector("#app-version-label").textContent = APP_VERSION;
     let pendingUpdateUrl = "";
@@ -1321,7 +1320,8 @@
         };
       });
     }
-    function reportSheetHtml(sales, title) {
+    function reportSheetHtml(sales, title, options = {}) {
+      const mealsOnly = Boolean(options.mealsOnly);
       const grand = sales.reduce((sum, sale) => sum + saleFoodTotal(sale), 0);
       const groups = reportOrderGroups(sales);
       const rankedItems = reportRankedItems(sales);
@@ -1363,17 +1363,17 @@
             <h2>حسب نوع الطلب</h2>
             <div class="report-sheet-columns"><span>النوع</span><span>عدد</span><span>المبلغ</span></div>
             ${orderRows}
-            <h2>الأصناف</h2>
+            <h2>${mealsOnly ? "مجموع الوجبات" : "الأصناف"}</h2>
             <div class="report-sheet-columns"><span>الصنف</span><span>عدد</span><span>المبلغ</span></div>
             ${itemRows}
-            <h2>الفواتير</h2>
-            ${saleRows}
+            ${mealsOnly ? "" : `<h2>الفواتير</h2>${saleRows}`}
             <footer class="report-sheet-foot">شكراً لزيارتكم</footer>
           </div>
         </article>
       `;
     }
-    function reportPlainText(sales, title) {
+    function reportPlainText(sales, title, options = {}) {
+      const mealsOnly = Boolean(options.mealsOnly);
       const grand = sales.reduce((sum, sale) => sum + saleFoodTotal(sale), 0);
       const lines = [
         "فلافل عزوز",
@@ -1389,25 +1389,27 @@
       reportOrderGroups(sales).forEach(group => {
         lines.push(`${reportCell(group.type)}\t${formatReceiptNumber(group.count)}\t${reportMoneyText(group.total)}`);
       });
-      lines.push("----------------", "الأصناف", "الصنف\tعدد\tالمبلغ");
+      lines.push("----------------", mealsOnly ? "مجموع الوجبات" : "الأصناف", "الصنف\tعدد\tالمبلغ");
       const rankedItems = reportRankedItems(sales);
       if (!rankedItems.length) lines.push("لا توجد أصناف");
       rankedItems.forEach(item => {
         lines.push(`${reportCell(item.name)}\t${formatReceiptNumber(item.quantity)}\t${reportMoneyText(item.total)}`);
       });
-      lines.push("----------------", "الفواتير", "الفاتورة\tالنوع\tالمبلغ");
-      if (!sales.length) lines.push("لا توجد فواتير");
-      sales.forEach(sale => {
-        lines.push(`${reportCell(sale.orderNumber)}\t${reportCell(sale.order)}\t${reportMoneyText(saleFoodTotal(sale))}`);
-        lines.push(`${formatReceiptDate(sale.date)}  ${formatReceiptTime(sale.date)}`);
-      });
+      if (!mealsOnly) {
+        lines.push("----------------", "الفواتير", "الفاتورة\tالنوع\tالمبلغ");
+        if (!sales.length) lines.push("لا توجد فواتير");
+        sales.forEach(sale => {
+          lines.push(`${reportCell(sale.orderNumber)}\t${reportCell(sale.order)}\t${reportMoneyText(saleFoodTotal(sale))}`);
+          lines.push(`${formatReceiptDate(sale.date)}  ${formatReceiptTime(sale.date)}`);
+        });
+      }
       lines.push("----------------", "شكرا لزيارتكم");
       return lines.join("\n");
     }
-    function printReportSheet(sales, title) {
-      document.querySelector("#report-print").innerHTML = reportSheetHtml(sales, title);
+    function printReportSheet(sales, title, options) {
+      document.querySelector("#report-print").innerHTML = reportSheetHtml(sales, title, options);
       if (nativePrinter()) {
-        printReceiptText(reportPlainText(sales, title));
+        printReceiptText(reportPlainText(sales, title, options));
         return;
       }
       document.body.classList.add("printing-report");
@@ -1426,7 +1428,7 @@
       });
       renderReports();
       showToast("تم تصفير المبيعات ويبدأ الترقيم من 1");
-      printReportSheet(sales, "التقرير اليومي");
+      printReportSheet(sales, "التقرير اليومي", { mealsOnly: true });
     }
     document.querySelector("#open-reports").addEventListener("click", () => openPin("reports"));
     document.querySelector("[data-close-reports]").addEventListener("click", () => {
@@ -1513,7 +1515,6 @@
     }
     function receiptPlainText(sale) {
       const lines = [
-        "@logo",
         "فلافل عزوز",
         "كاشير المطعم",
         "@solid",
